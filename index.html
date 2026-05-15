@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星巡りの選択 - 画像差し替え対応版</title>
+  <style>
+    /*
+      【イラスト差し替え推奨サイズ】
+      - 推奨：1024 x 1024px（正方形）
+      - 代替：1200 x 900px（横長）
+      - 形式：jpg / png / webp
+      - ファイル容量：1枚あたり500KB〜1.5MB程度がおすすめ
+      - 置き場所例：index.htmlと同じ階層に images フォルダを作る
+        images/scene01.jpg
+        images/scene02.jpg
+        images/scene03.jpg
+        images/scene04.jpg
+        images/result.jpg
+    */
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      overflow-x: hidden;
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+      color: #fff8df;
+      background: radial-gradient(circle at center, #24366f 0%, #0b1026 50%, #03050f 100%);
+    }
+
+    #game {
+      position: relative;
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 28px;
+      perspective: 1200px;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+    }
+
+    .moon {
+      position: fixed;
+      top: 8%;
+      right: 9%;
+      width: 110px;
+      height: 110px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff8d6, #c8bc87 56%, #5e5c81 100%);
+      box-shadow: 0 0 45px rgba(255, 243, 190, 0.55), 0 0 120px rgba(161, 132, 255, 0.24);
+      opacity: 0.88;
+      z-index: 1;
+      animation: moonFloat 7s ease-in-out infinite;
+    }
+
+    @keyframes moonFloat {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(12px); }
+    }
+
+    .orbit {
+      position: fixed;
+      left: 50%;
+      top: 52%;
+      width: 780px;
+      height: 780px;
+      border-radius: 50%;
+      border: 1px solid rgba(242, 217, 140, 0.15);
+      transform: translate(-50%, -50%) rotateX(72deg) rotateZ(-18deg);
+      z-index: 1;
+      pointer-events: none;
+      box-shadow: 0 0 70px rgba(184, 169, 255, 0.08);
+    }
+
+    .screen {
+      position: relative;
+      z-index: 2;
+      width: min(1120px, 96vw);
+      min-height: 590px;
+      padding: 38px;
+      border-radius: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: linear-gradient(145deg, rgba(7, 11, 30, 0.82), rgba(17, 20, 53, 0.68));
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.55), inset 0 0 70px rgba(107, 91, 255, 0.11);
+      backdrop-filter: blur(14px);
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      transform-style: preserve-3d;
+    }
+
+    .screen.fade-out {
+      opacity: 0;
+      transform: translateY(14px) rotateX(4deg);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 0.9fr;
+      gap: 34px;
+      align-items: center;
+      min-height: 500px;
+    }
+
+    .text-area {
+      position: relative;
+      z-index: 5;
+      transform: translateZ(60px);
+    }
+
+    .visual-area {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 430px;
+      transform: translateZ(40px);
+    }
+
+    .small-title {
+      color: #b8a9ff;
+      font-size: 14px;
+      letter-spacing: 0.2em;
+      margin-bottom: 14px;
+    }
+
+    .question-count {
+      display: inline-block;
+      margin-bottom: 18px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      color: #d7ceff;
+      border: 1px solid rgba(215, 206, 255, 0.28);
+      background: rgba(149, 122, 255, 0.12);
+      font-size: 14px;
+      letter-spacing: 0.12em;
+    }
+
+    h1 {
+      font-size: clamp(36px, 5vw, 64px);
+      font-weight: 400;
+      letter-spacing: 0.08em;
+      margin-bottom: 22px;
+      text-shadow: 0 0 25px rgba(196, 180, 255, 0.38);
+    }
+
+    h2 {
+      font-size: clamp(23px, 2.5vw, 34px);
+      font-weight: 400;
+      line-height: 1.55;
+      margin-bottom: 20px;
+      color: #fff8df;
+    }
+
+    p {
+      font-size: 17px;
+      line-height: 2;
+      color: #e8e0c7;
+      margin-bottom: 22px;
+    }
+
+    .choices {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 13px;
+      margin-top: 22px;
+      position: relative;
+      z-index: 10;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+    }
+
+    .choice-btn {
+      display: block;
+      width: 100%;
+      min-height: 70px;
+      padding: 16px 18px;
+      border-radius: 18px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: linear-gradient(135deg, rgba(94, 81, 177, 0.62), rgba(16, 28, 68, 0.88));
+      color: #fff8df;
+      text-align: left;
+      font-size: 16px;
+      line-height: 1.55;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+      transition: transform 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .choice-btn:hover {
+      transform: translateX(8px);
+      background: linear-gradient(135deg, rgba(159, 133, 255, 0.72), rgba(23, 42, 94, 0.95));
+      box-shadow: 0 14px 36px rgba(105, 92, 255, 0.32);
+    }
+
+    .main-btn {
+      margin-top: 18px;
+      padding: 15px 28px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #b8a9ff, #f2d98c);
+      color: #16132c;
+      font-size: 17px;
+      letter-spacing: 0.08em;
+      box-shadow: 0 12px 35px rgba(242, 217, 140, 0.22);
+    }
+
+    .main-btn:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 18px 45px rgba(242, 217, 140, 0.32);
+    }
+
+    .image-card {
+      position: relative;
+      width: min(430px, 88vw);
+      aspect-ratio: 1 / 1;
+      border-radius: 32px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.44), 0 0 80px rgba(184, 169, 255, 0.18);
+      transform: rotateY(-7deg) rotateX(4deg);
+      animation: imageFloat 6s ease-in-out infinite;
+    }
+
+    .image-card::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      background: radial-gradient(circle at 30% 20%, rgba(255,255,255,0.22), transparent 34%), linear-gradient(180deg, rgba(0,0,0,0), rgba(3,5,15,0.35));
+      pointer-events: none;
+    }
+
+    .image-card::after {
+      content: "";
+      position: absolute;
+      inset: 14px;
+      z-index: 3;
+      border-radius: 24px;
+      border: 1px solid rgba(242, 217, 140, 0.18);
+      pointer-events: none;
+    }
+
+    .image-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scale(1.04);
+    }
+
+    .image-caption {
+      position: absolute;
+      left: 22px;
+      right: 22px;
+      bottom: 20px;
+      z-index: 4;
+      color: #fff4cf;
+      font-size: 15px;
+      line-height: 1.6;
+      letter-spacing: 0.08em;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+    }
+
+    @keyframes imageFloat {
+      0%, 100% { transform: rotateY(-7deg) rotateX(4deg) translateY(0); }
+      50% { transform: rotateY(6deg) rotateX(-2deg) translateY(-10px); }
+    }
+
+    .result-card {
+      margin: 20px 0;
+      padding: 22px;
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .result-label {
+      color: #f2d98c;
+      letter-spacing: 0.12em;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+
+    .result-title {
+      font-size: 30px;
+      margin-bottom: 12px;
+      color: #fff2b8;
+    }
+
+    .meters {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .meter {
+      padding: 13px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      text-align: center;
+      color: #ddd3ff;
+      font-size: 14px;
+    }
+
+    .meter strong {
+      display: block;
+      color: #fff4cf;
+      font-size: 24px;
+      margin-top: 6px;
+      font-weight: 400;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      color: rgba(244, 240, 223, 0.56);
+      font-size: 13px;
+      letter-spacing: 0.08em;
+    }
+
+    @media (max-width: 900px) {
+      #game {
+        align-items: flex-start;
+        padding: 18px;
+      }
+
+      .screen {
+        padding: 24px 20px;
+        min-height: auto;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        min-height: auto;
+        gap: 22px;
+      }
+
+      .visual-area {
+        order: -1;
+        min-height: 280px;
+      }
+
+      .image-card {
+        width: min(330px, 82vw);
+      }
+
+      .meters {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .moon {
+        width: 72px;
+        height: 72px;
+      }
+
+      .hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <canvas id="stars"></canvas>
+    <div class="orbit"></div>
+    <div class="moon"></div>
+    <main id="screen" class="screen"></main>
+    <div class="hint">Ⓒ 2026 ヨコヨコ</div>
+  </div>
+
+  <script>
+    const screen = document.getElementById("screen");
+
+    const sceneImages = {
+      // ここを書き換えるだけで、各画面のイラストを差し替えできます。
+      // ローカル画像例： scene01: "images/scene01.jpg",
+      scene01: "https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=1200&q=80",
+      scene02: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80",
+      scene03: "https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=1200&q=80",
+      scene04: "https://images.unsplash.com/photo-1494548162494-384bba4ab999?auto=format&fit=crop&w=1200&q=80",
+      result: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80"
+    };
+
+    const state = {
+      index: 0,
+      scores: {
+        action: 0,
+        rest: 0,
+        relation: 0,
+        insight: 0
+      }
+    };
+
+    const questions = [
+      {
+        scene: "第一の星：はじまりの夜",
+        imageKey: "scene01",
+        imageCaption: "霧の向こうに、小さな光が見える。",
+        text: "あなたは、静かな夜道に立っています。遠くに小さな光が見えます。けれど、足元にはまだ霧があります。あなたはどうしますか？",
+        choices: [
+          { text: "光に向かって、一歩だけ進む", add: { action: 2, insight: 1 } },
+          { text: "その場に座り、霧が晴れるのを待つ", add: { rest: 2, insight: 1 } },
+          { text: "誰かの灯りを探して、声をかける", add: { relation: 2, action: 1 } },
+          { text: "霧の形を観察し、自分の心を読む", add: { insight: 3 } }
+        ]
+      },
+      {
+        scene: "第二の星：選択の川",
+        imageKey: "scene02",
+        imageCaption: "未完成の橋と、静かに流れる川。",
+        text: "目の前に川があります。向こう岸へ行く橋は、まだ完成していません。流れは穏やかですが、深さは分かりません。あなたは何を選びますか？",
+        choices: [
+          { text: "浅い場所を探して、自分で渡る", add: { action: 3 } },
+          { text: "橋ができるまで、今いる岸を整える", add: { rest: 2, insight: 1 } },
+          { text: "近くの人と協力して、橋を架ける", add: { relation: 3 } },
+          { text: "川の流れを読み、渡る時期を見極める", add: { insight: 2, rest: 1 } }
+        ]
+      },
+      {
+        scene: "第三の星：声なき問い",
+        imageKey: "scene03",
+        imageCaption: "言葉になる前の問いが、星から降りてくる。",
+        text: "星空から、言葉にならない問いが降りてきます。『あなたが本当に大切にしたいものは何ですか』。胸の奥で、何かが静かに揺れています。",
+        choices: [
+          { text: "今できる挑戦を大切にしたい", add: { action: 2, insight: 1 } },
+          { text: "心と体の余白を大切にしたい", add: { rest: 3 } },
+          { text: "人との縁や、支え合いを大切にしたい", add: { relation: 3 } },
+          { text: "自分の内側の声を大切にしたい", add: { insight: 3 } }
+        ]
+      },
+      {
+        scene: "第四の星：夜明け前",
+        imageKey: "scene04",
+        imageCaption: "夜明け前、心の奥に小さな確信が灯る。",
+        text: "空が少しずつ明るくなってきました。まだ答えは出ていません。でも、あなたの中には小さな確信があります。最後に、どの言葉を持って帰りますか？",
+        choices: [
+          { text: "怖くても、動けば景色は変わる", add: { action: 3 } },
+          { text: "止まることも、人生を進める力になる", add: { rest: 3 } },
+          { text: "誰かと歩くことで、道は広がる", add: { relation: 3 } },
+          { text: "答えは外ではなく、対話の中に生まれる", add: { insight: 3 } }
+        ]
+      }
+    ];
+
+    const results = {
+      action: {
+        label: "火星の流れ",
+        title: "今は、一歩を選ぶ時期",
+        body: "あなたの星の流れは、行動によって景色が変わる時期を示しています。大きな決断でなくてかまいません。小さな一歩、短い連絡、ひとつの試作。その動きが、次の道を照らします。",
+        advice: "問い：今の自分が、今日ひとつだけ進められることは何でしょうか？"
+      },
+      rest: {
+        label: "月の流れ",
+        title: "今は、整える時期",
+        body: "あなたの星の流れは、立ち止まることの価値を示しています。何も進んでいないように見える時間にも、心は静かに次の準備をしています。焦らず、余白を取り戻すことが力になります。",
+        advice: "問い：本当は休ませてあげたいものは、何でしょうか？"
+      },
+      relation: {
+        label: "金星の流れ",
+        title: "今は、縁が道を開く時期",
+        body: "あなたの星の流れは、人との関わりの中にヒントがあることを示しています。ひとりで抱え込まず、話すこと、頼ること、分かち合うこと。その縁が、思いがけない橋になります。",
+        advice: "問い：今、素直に声をかけたい人は誰でしょうか？"
+      },
+      insight: {
+        label: "土星の流れ",
+        title: "今は、内側の声を読む時期",
+        body: "あなたの星の流れは、答えを急がず、深く見つめる時間を示しています。迷いは弱さではありません。まだ言葉になっていない本音が、静かに形を探しているのです。",
+        advice: "問い：本当はもう気づいていることは、何でしょうか？"
+      }
+    };
+
+    function sceneImage(imageKey, caption) {
+      const src = sceneImages[imageKey] || sceneImages.scene01;
+      return `
+        <div class="image-card">
+          <img src="${src}" alt="${caption}">
+          <div class="image-caption">${caption}</div>
+        </div>
+      `;
+    }
+
+    function fadeChange(callback) {
+      screen.classList.add("fade-out");
+      setTimeout(() => {
+        callback();
+        screen.classList.remove("fade-out");
+      }, 250);
+    }
+
+    function startScreen() {
+      screen.innerHTML = `
+        <div class="layout">
+          <div class="text-area">
+            <div class="small-title">SHIN KAIUN EXPO PROTOTYPE</div>
+            <h1>星巡りの選択</h1>
+            <p>これは、未来を当てるゲームではありません。<br>星の言葉を借りて、自分がどう生きたいかを静かに見つめるための小さな旅です。</p>
+            <p>正解も不正解もありません。<br>ただ、今のあなたに近い選択をしてください。</p>
+            <button class="main-btn" onclick="startGame()">旅をはじめる</button>
+          </div>
+          <div class="visual-area">
+            ${sceneImage("scene03", "星の言葉を借りて、自分の内側を見つめる旅。")}
+          </div>
+        </div>
+      `;
+    }
+
+    function startGame() {
+      state.index = 0;
+      state.scores = { action: 0, rest: 0, relation: 0, insight: 0 };
+      fadeChange(showQuestion);
+    }
+
+    function showQuestion() {
+      const q = questions[state.index];
+      const count = `${state.index + 1} / ${questions.length}`;
+
+      let choicesHtml = "";
+      q.choices.forEach((choice, i) => {
+        choicesHtml += `<button class="choice-btn" onclick="choose(${i})">${choice.text}</button>`;
+      });
+
+      screen.innerHTML = `
+        <div class="layout">
+          <div class="text-area">
+            <div class="question-count">QUESTION ${count}</div>
+            <div class="small-title">${q.scene}</div>
+            <h2>${q.text}</h2>
+            <div class="choices">${choicesHtml}</div>
+          </div>
+          <div class="visual-area">
+            ${sceneImage(q.imageKey, q.imageCaption)}
+          </div>
+        </div>
+      `;
+    }
+
+    function choose(choiceIndex) {
+      const q = questions[state.index];
+      const choice = q.choices[choiceIndex];
+
+      Object.keys(choice.add).forEach(key => {
+        state.scores[key] += choice.add[key];
+      });
+
+      state.index++;
+
+      if (state.index >= questions.length) {
+        fadeChange(showResult);
+      } else {
+        fadeChange(showQuestion);
+      }
+    }
+
+    function getTopType() {
+      let topKey = "action";
+      let topScore = -1;
+
+      Object.keys(state.scores).forEach(key => {
+        if (state.scores[key] > topScore) {
+          topScore = state.scores[key];
+          topKey = key;
+        }
+      });
+
+      return topKey;
+    }
+
+    function showResult() {
+      const top = getTopType();
+      const result = results[top];
+
+      screen.innerHTML = `
+        <div class="layout">
+          <div class="text-area">
+            <div class="small-title">YOUR STAR FLOW</div>
+            <h1>星からの余白</h1>
+            <div class="result-card">
+              <div class="result-label">${result.label}</div>
+              <div class="result-title">${result.title}</div>
+              <p>${result.body}</p>
+              <p>${result.advice}</p>
+            </div>
+            <div class="meters">
+              <div class="meter">行動<strong>${state.scores.action}</strong></div>
+              <div class="meter">休息<strong>${state.scores.rest}</strong></div>
+              <div class="meter">縁<strong>${state.scores.relation}</strong></div>
+              <div class="meter">内省<strong>${state.scores.insight}</strong></div>
+            </div>
+            <button class="main-btn" onclick="startGame()">もう一度、星を読む</button>
+          </div>
+          <div class="visual-area">
+            ${sceneImage("result", "選んだ言葉が、あなたの今の流れになる。")}
+          </div>
+        </div>
+      `;
+    }
+
+    document.addEventListener("mousemove", (e) => {
+      const x = (e.clientX / window.innerWidth - 0.5) * 2;
+      const y = (e.clientY / window.innerHeight - 0.5) * 2;
+      screen.style.transform = `rotateX(${y * -2}deg) rotateY(${x * 2}deg)`;
+    });
+
+    document.addEventListener("mouseleave", () => {
+      screen.style.transform = "rotateX(0deg) rotateY(0deg)";
+    });
+
+    const canvas = document.getElementById("stars");
+    const ctx = canvas.getContext("2d");
+    let stars = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      stars = [];
+      const count = Math.floor((canvas.width * canvas.height) / 6500);
+      for (let i = 0; i < count; i++) {
+        stars.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          r: Math.random() * 1.5 + 0.3,
+          a: Math.random() * Math.PI * 2,
+          s: Math.random() * 0.015 + 0.004
+        });
+      }
+    }
+
+    function drawStars() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      stars.forEach(star => {
+        star.a += star.s;
+        const opacity = 0.45 + Math.sin(star.a) * 0.35;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 246, 205, ${opacity})`;
+        ctx.fill();
+      });
+      requestAnimationFrame(drawStars);
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+    drawStars();
+    startScreen();
+  </script>
+</body>
+</html>
